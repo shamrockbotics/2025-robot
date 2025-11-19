@@ -24,9 +24,11 @@ import com.pathplanner.lib.util.PathPlannerLogging;
 import edu.wpi.first.hal.FRCNetComm.tInstances;
 import edu.wpi.first.hal.FRCNetComm.tResourceType;
 import edu.wpi.first.hal.HAL;
+import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Twist2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
@@ -389,5 +391,58 @@ public class Drive extends SubsystemBase {
         "Drive SysId (Dynamic Forward)", sysIdDynamic(SysIdRoutine.Direction.kForward));
     chooser.addOption(
         "Drive SysId (Dynamic Reverse)", sysIdDynamic(SysIdRoutine.Direction.kReverse));
+  }
+
+  public void driveToPose(Pose3d tagPose) {
+    double offsetDistance = 1.0; // Distance in FRONT of the tag (tunable)
+
+    // Convert tag pose to 2D
+    Pose2d tagPose2d = tagPose.toPose2d();
+    Pose2d currentPose = getPose();
+
+    // Compute offset in the direction the tag is facing
+    double offsetX = offsetDistance * Math.cos(tagPose2d.getRotation().getRadians());
+    double offsetY = offsetDistance * Math.sin(tagPose2d.getRotation().getRadians());
+
+    // Target pose = tag pose + forward offset
+    Pose2d targetPose2d =
+        new Pose2d(tagPose2d.getX() + offsetX, tagPose2d.getY() + offsetY, tagPose2d.getRotation());
+
+    // Control gains
+    double kP = 2.0;
+    double kPRotation = 4.0;
+
+    System.out.println("Target Pose (in front): " + targetPose2d);
+    System.out.println("Current Pose: " + currentPose);
+
+    // Calculate errors
+    double xError = targetPose2d.getX() - currentPose.getX();
+    double yError = targetPose2d.getY() - currentPose.getY();
+    double rotationError =
+        targetPose2d
+            .getRotation()
+            .minus(currentPose.getRotation())
+            .minus(Rotation2d.kPi)
+            .getRadians();
+
+    // Compute speed commands
+    double xSpeed = kP * xError;
+    double ySpeed = kP * yError;
+    double rotSpeed = kPRotation * rotationError;
+
+    // Clamp speeds
+    xSpeed =
+        MathUtil.clamp(xSpeed, -getMaxLinearSpeedMetersPerSec(), getMaxLinearSpeedMetersPerSec());
+    ySpeed =
+        MathUtil.clamp(ySpeed, -getMaxLinearSpeedMetersPerSec(), getMaxLinearSpeedMetersPerSec());
+    rotSpeed =
+        MathUtil.clamp(rotSpeed, -getMaxAngularSpeedRadPerSec(), getMaxAngularSpeedRadPerSec());
+
+    // Convert to field-relative speeds and drive
+    ChassisSpeeds speeds =
+        ChassisSpeeds.fromFieldRelativeSpeeds(xSpeed, ySpeed, rotSpeed, getRotation());
+    System.out.println("Commanded Speeds: " + speeds);
+
+    runVelocity(speeds);
   }
 }

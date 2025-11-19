@@ -28,6 +28,7 @@ import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.subsystems.vision.VisionIO.PoseObservationType;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.OptionalInt;
 import org.littletonrobotics.junction.Logger;
 
 public class Vision extends SubsystemBase {
@@ -60,6 +61,18 @@ public class Vision extends SubsystemBase {
    *
    * @param cameraIndex The index of the camera to use.
    */
+  public OptionalInt returnNearestTagID(int cameraIndex) {
+    if (inputs[cameraIndex] != null
+        && inputs[cameraIndex].tagIds != null
+        && inputs[cameraIndex].tagIds.length > 0) {
+
+      System.out.println(OptionalInt.of(inputs[cameraIndex].tagIds[0]));
+      return OptionalInt.of(inputs[cameraIndex].tagIds[0]);
+    } else {
+      return OptionalInt.empty();
+    }
+  }
+
   public Rotation2d getTargetX(int cameraIndex) {
     return inputs[cameraIndex].latestTargetObservation.tx();
   }

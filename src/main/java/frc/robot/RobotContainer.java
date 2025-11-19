@@ -17,9 +17,13 @@ import static frc.robot.subsystems.vision.VisionConstants.*;
 
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.auto.NamedCommands;
+import edu.wpi.first.apriltag.AprilTagFieldLayout;
+import edu.wpi.first.apriltag.AprilTagFields;
 import edu.wpi.first.cameraserver.CameraServer;
 import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.wpilibj.GenericHID;
 import edu.wpi.first.wpilibj.XboxController;
 import edu.wpi.first.wpilibj.smartdashboard.*;
 import edu.wpi.first.wpilibj2.command.Command;
@@ -31,6 +35,7 @@ import frc.robot.subsystems.drive.*;
 import frc.robot.subsystems.mechanism.*;
 import frc.robot.subsystems.roller.*;
 import frc.robot.subsystems.vision.*;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.networktables.LoggedDashboardChooser;
 import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
@@ -205,6 +210,26 @@ public class RobotContainer {
                             new Pose2d(drive.getPose().getTranslation(), new Rotation2d())),
                     drive)
                 .ignoringDisable(true));
+
+    controller
+        .a()
+        .whileTrue(
+            Commands.defer(
+                () -> {
+                  // Capture the tag ID ONCE at the moment the button is first pressed
+                  var tagIdOpt = vision.returnNearestTagID(1);
+                  if (tagIdOpt.isEmpty()) return Commands.none();
+
+                  int tagId = tagIdOpt.getAsInt();
+                  var tagPoseOpt =
+                      AprilTagFieldLayout.loadField(AprilTagFields.kDefaultField).getTagPose(tagId);
+                  if (tagPoseOpt.isEmpty()) return Commands.none();
+
+                  // Create a command that continuously drives toward the pose
+                  Pose3d targetPose = tagPoseOpt.get();
+                  return Commands.run(() -> drive.driveToPose(targetPose), drive);
+                },
+                Set.of(drive)));
 
     // coral subsystem control
     operatorController.a().whileTrue(coralCommands.coralStation());
